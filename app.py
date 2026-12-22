@@ -47,12 +47,11 @@ def calcul_elo_tenis(elo_a, elo_b):
     return round(prob_a * 100, 1), round(prob_b * 100, 1), gameuri_estimate
 
 @st.cache_data(ttl=21600)
-def incarca_meciuri_fotbal(zile_in_avans, doar_ligi_top):
-    api_key = st.secrets.get("APISPORTS_KEY", "")
+def incarca_meciuri_fotbal(api_key, zile_in_avans, doar_ligi_top):
     if not api_key:
-        return pd.DataFrame(), "Lipsește cheia APISPORTS_KEY din Secrets!"
+        return pd.DataFrame(), "Introdu cheia ta API-SPORTS în căsuța din meniul din stânga!"
     
-    headers = {"x-apisports-key": api_key}
+    headers = {"x-apisports-key": api_key.strip()}
     ligi_interes = {
         39: "Premier League", 40: "Championship", 41: "League One", 42: "League Two",
         140: "La Liga", 141: "La Liga 2", 135: "Serie A", 136: "Serie B",
@@ -141,21 +140,31 @@ def incarca_meciuri_tenis():
 
 st.title("📊 SportAI Predictor – Date Reale")
 
-st.sidebar.header("⚙️ Filtre & Navigare")
+st.sidebar.header("🔑 Conectare & Filtre")
+
+# Încearcă să citească din Secrets, altfel îți dă căsuță direct pe ecran!
+cheie_salvata = ""
+try:
+    cheie_salvata = st.secrets.get("APISPORTS_KEY", "")
+except Exception:
+    pass
+
+cheie_api = st.sidebar.text_input("Cheia ta API-SPORTS (32 caractere):", value=cheie_salvata, type="password")
+
 pagina = st.sidebar.radio("Alege secțiunea:", ["🏠 Dashboard Combinat", "⚽ Analiză Fotbal", "🎾 Analiză Tenis", "📌 Watchlist (Planificator)", "🧮 Calculator Manual"])
-zile_filtru = st.sidebar.slider("Zile în avans (Fotbal):", min_value=1, max_value=14, value=14)
+zile_filtru = st.sidebar.slider("Zile în avans (Fotbal):", min_value=1, max_value=14, value=7)
 doar_top = st.sidebar.checkbox("Afișează doar ligile principale (20 ligi)", value=False)
 
 if st.sidebar.button("🔄 Reîmprospătează datele acum"):
     st.cache_data.clear()
     st.rerun()
 
-with st.spinner("Se încarcă meciurile reale pentru 14 zile..."):
-    df_fotbal, eroare_f = incarca_meciuri_fotbal(zile_filtru, doar_top)
+with st.spinner("Se încarcă meciurile reale..."):
+    df_fotbal, eroare_f = incarca_meciuri_fotbal(cheie_api, zile_filtru, doar_top)
     df_tenis = incarca_meciuri_tenis()
 
 if eroare_f:
-    st.error(eroare_f)
+    st.warning(eroare_f)
 
 if pagina == "🏠 Dashboard Combinat":
     st.subheader(f"Program & Predicții Reale (următoarele {zile_filtru} zile)")
@@ -165,13 +174,13 @@ if pagina == "🏠 Dashboard Combinat":
         if not df_fotbal.empty:
             st.dataframe(df_fotbal, use_container_width=True)
         else:
-            st.info("Nu s-au găsit meciuri pentru intervalul selectat.")
+            st.info("Lipește cheia în meniul din stânga sus (la 'Cheia ta API-SPORTS') și apasă Enter.")
     with col2:
         st.markdown(f"### 🎾 Tenis ({len(df_tenis)} meciuri)")
         if not df_tenis.empty:
             st.dataframe(df_tenis, use_container_width=True)
         else:
-            st.info("Circuitul ATP/WTA este în pauză între sezoane (se reia la final de decembrie cu United Cup).")
+            st.info("Circuitul ATP/WTA este în pauză între sezoane.")
 
 elif pagina == "⚽ Analiză Fotbal":
     st.subheader("⚽ Meciuri Reale Fotbal – Distribuția Poisson")
@@ -198,7 +207,7 @@ elif pagina == "🎾 Analiză Tenis":
             st.session_state.watchlist.append({"Sport": "Tenis", "Eveniment": meci_t, "Adăugat la": datetime.now().strftime("%Y-%m-%d")})
             st.success(f"Meciul {meci_t} a fost salvat!")
     else:
-        st.info("Nu sunt meciuri ATP/WTA programate astăzi (pauză competițională între sezoane).")
+        st.info("Nu sunt meciuri ATP/WTA programate astăzi.")
 
 elif pagina == "📌 Watchlist (Planificator)":
     st.subheader("📌 Meciurile tale salvate")
@@ -221,6 +230,3 @@ elif pagina == "🧮 Calculator Manual":
         st.json(rez)
     else:
         c1, c2 = st.columns(2)
-        ea = c1.number_input("Rating Elo Jucător A:", 1200, 2400, 2050)
-        eb = c2.number_input("Rating Elo Jucător B:", 1200, 2400, 1980)
-        pa, pb, gm = calcul_elo_tenis(ea, eb)
