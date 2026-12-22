@@ -1,7 +1,6 @@
 import streamlit as st
 import pandas as pd
-import numpy as np
-from scipy.stats import poisson
+import math
 from datetime import datetime, timedelta
 
 # Configurare pagină
@@ -11,7 +10,10 @@ st.set_page_config(page_title="SportAI Predictor", page_icon="📊", layout="wid
 if "watchlist" not in st.session_state:
     st.session_state.watchlist = []
 
-# --- FUNCȚII MATEMATICE ---
+# --- FUNCȚII MATEMATICE (Fără librării externe) ---
+def poisson_pmf(k, mu):
+    return (mu ** k) * math.exp(-mu) / math.factorial(k)
+
 def calcul_poisson_fotbal(media_gazde, media_oaspeti):
     max_goluri = 6
     prob_1, prob_x, prob_2 = 0, 0, 0
@@ -19,7 +21,7 @@ def calcul_poisson_fotbal(media_gazde, media_oaspeti):
     
     for i in range(max_goluri + 1):
         for j in range(max_goluri + 1):
-            p = poisson.pmf(i, media_gazde) * poisson.pmf(j, media_oaspeti)
+            p = poisson_pmf(i, media_gazde) * poisson_pmf(j, media_oaspeti)
             if i > j:
                 prob_1 += p
             elif i == j:
@@ -42,13 +44,11 @@ def calcul_poisson_fotbal(media_gazde, media_oaspeti):
 def calcul_elo_tenis(elo_a, elo_b):
     prob_a = 1 / (1 + 10 ** ((elo_b - elo_a) / 400))
     prob_b = 1 - prob_a
-    # Estimare game-uri: cu cât jucătorii sunt mai apropiați ca valoare, cu atât crește media de game-uri
     echilibru = 1 - abs(prob_a - prob_b)
     gameuri_estimate = round(19.5 + (echilibru * 5.5), 1)
     return round(prob_a * 100, 1), round(prob_b * 100, 1), gameuri_estimate
 
 # --- DATE DEMONSTRATIVE (1 - 14 ZILE) ---
-# La Pasul 2 le vom înlocui cu datele live din API-ul tău
 azi = datetime.now()
 
 meciuri_fotbal = [
@@ -67,7 +67,6 @@ meciuri_tenis = [
 # --- INTERFAȚA APLICAȚIEI ---
 st.title("📊 Aplicația Mea de Analiză Sportivă")
 
-# Meniu lateral
 st.sidebar.header("⚙️ Filtre & Navigare")
 pagina = st.sidebar.radio("Alege secțiunea:", ["🏠 Dashboard Combinat", "⚽ Analiză Fotbal", "🎾 Analiză Tenis", "📌 Watchlist (Planificator)", "🧮 Calculator Manual"])
 zile_filtru = st.sidebar.slider("Interval analiză (zile în avans):", min_value=1, max_value=14, value=14)
@@ -107,10 +106,11 @@ elif pagina == "⚽ Analiză Fotbal":
     df_filtrat = df_fotbal[df_fotbal["Peste 2.5 (%)"] >= prob_min]
     st.dataframe(df_filtrat, use_container_width=True)
     
-    meci_selectat = st.selectbox("Adaugă un meci în Watchlist:", df_fotbal["Meci"].tolist())
-    if st.button("➕ Salvează în Watchlist"):
-        st.session_state.watchlist.append({"Sport": "Fotbal", "Eveniment": meci_selectat, "Adăugat la": azi.strftime("%Y-%m-%d")})
-        st.success(f"Meciul {meci_selectat} a fost salvat!")
+    if not df_fotbal.empty:
+        meci_selectat = st.selectbox("Adaugă un meci în Watchlist:", df_fotbal["Meci"].tolist())
+        if st.button("➕ Salvează în Watchlist"):
+            st.session_state.watchlist.append({"Sport": "Fotbal", "Eveniment": meci_selectat, "Adăugat la": azi.strftime("%Y-%m-%d")})
+            st.success(f"Meciul {meci_selectat} a fost salvat!")
 
 elif pagina == "🎾 Analiză Tenis":
     st.subheader("🎾 Modulul Tenis – Rating Elo pe Suprafață")
@@ -118,10 +118,11 @@ elif pagina == "🎾 Analiză Tenis":
     df_t_filtrat = df_tenis[df_tenis["Suprafata"].isin(suprafata)]
     st.dataframe(df_t_filtrat, use_container_width=True)
 
-    meci_t = st.selectbox("Adaugă un meci de tenis în Watchlist:", (df_tenis["Jucator A"] + " vs " + df_tenis["Jucator B"]).tolist())
-    if st.button("➕ Salvează meciul de tenis"):
-        st.session_state.watchlist.append({"Sport": "Tenis", "Eveniment": meci_t, "Adăugat la": azi.strftime("%Y-%m-%d")})
-        st.success(f"Meciul {meci_t} a fost salvat!")
+    if not df_tenis.empty:
+        meci_t = st.selectbox("Adaugă un meci de tenis în Watchlist:", (df_tenis["Jucator A"] + " vs " + df_tenis["Jucator B"]).tolist())
+        if st.button("➕ Salvează meciul de tenis"):
+            st.session_state.watchlist.append({"Sport": "Tenis", "Eveniment": meci_t, "Adăugat la": azi.strftime("%Y-%m-%d")})
+            st.success(f"Meciul {meci_t} a fost salvat!")
 
 elif pagina == "📌 Watchlist (Planificator)":
     st.subheader("📌 Meciurile tale salvate pe termen lung")
