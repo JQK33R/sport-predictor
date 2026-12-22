@@ -137,26 +137,36 @@ def get_tenis(zile, data_curenta):
                 r = requests.get(f"{u}?dates={data_q}", headers=HDR, timeout=5)
                 if r.status_code == 200:
                     for ev in r.json().get("events", []):
+                        lista_meciuri = list(ev.get("competitions", []))
                         for gr in ev.get("groupings", []):
-                            for cp in gr.get("competitions", []):
-                                stare = cp.get("status", {}).get("type", {}).get("state", "pre")
-                                if stare == "post":
-                                    continue
-                                cs = cp.get("competitors", [])
-                                if len(cs) == 2:
-                                    j1 = cs[0].get("athlete", {}).get("displayName", "TBD")
-                                    j2 = cs[1].get("athlete", {}).get("displayName", "TBD")
-                                    if "TBD" in (j1, j2):
-                                        continue
-                                    r1 = cs[0].get("curatedRank", {}).get("current", 50)
-                                    r2 = cs[1].get("curatedRank", {}).get("current", 50)
-                                    pa = round((1.0 / (1.0 + 10.0 ** (((max(1500, 2250 - r2*3.5)) - (max(1500, 2250 - r1*3.5))) / 400.0))) * 100, 1)
-                                    pb = round(100.0 - pa, 1)
-                                    res.append({"Data": cp.get("date", "")[:10], "Turneu": f"{c} - {ev.get('name', c)}", "Jucător 1": f"{j1} (#{r1})", "J1 (%)": pa, "Cotă J1": cota(pa), "Jucător 2": f"{j2} (#{r2})", "J2 (%)": pb, "Cotă J2": cota(pb)})
+                            lista_meciuri.extend(gr.get("competitions", []))
+
+                        for cp in lista_meciuri:
+                            stare = cp.get("status", {}).get("type", {}).get("state", "pre")
+                            if stare == "post":
+                                continue
+                            cs = cp.get("competitors", [])
+                            if len(cs) == 2:
+                                j1 = cs[0].get("athlete", {}).get("displayName") or cs[0].get("team", {}).get("displayName", "TBD")
+                                j2 = cs[1].get("athlete", {}).get("displayName") or cs[1].get("team", {}).get("displayName", "TBD")
+                                r1 = cs[0].get("curatedRank", {}).get("current", 50)
+                                r2 = cs[1].get("curatedRank", {}).get("current", 50)
+                                pa = round((1.0 / (1.0 + 10.0 ** (((max(1500, 2250 - r2*3.5)) - (max(1500, 2250 - r1*3.5))) / 400.0))) * 100, 1)
+                                pb = round(100.0 - pa, 1)
+                                res.append({
+                                    "Data": cp.get("date", "")[:10],
+                                    "Turneu": f"{c} - {ev.get('name', c)}",
+                                    "Jucător 1": f"{j1} (#{r1})",
+                                    "J1 (%)": pa,
+                                    "Cotă J1": cota(pa),
+                                    "Jucător 2": f"{j2} (#{r2})",
+                                    "J2 (%)": pb,
+                                    "Cotă J2": cota(pb)
+                                })
             except Exception:
                 pass
     df = pd.DataFrame(res)
-    return df.drop_duplicates(subset=["Data", "Jucător 1", "Jucător 2"]).reset_index(drop=True) if not df.empty else df
+    return df.drop_duplicates(subset=["Data", "Turneu", "Jucător 1", "Jucător 2"]).reset_index(drop=True) if not df.empty else df
 
 def selectii_f(df, limita=10):
     if df.empty:
@@ -204,10 +214,31 @@ if pag == "🏆 Top 10 Cote":
     c1, c2 = st.columns(2)
     with c1:
         st.subheader("⚽ Top 10 Fotbal (1.25 - 2.00)")
-        st.dataframe(tf, use_container_width=True)
+        if not tf.empty:
+            st.dataframe(tf, use_container_width=True, hide_index=True)
+        else:
+            st.info("Nu sunt meciuri de fotbal în acest interval de cote.")
     with c2:
         st.subheader("🎾 Top 10 Tenis (1.25 - 2.00)")
-        st.dataframe(tt, use_container_width=True)
+        if not tt.empty:
+            st.dataframe(tt, use_container_width=True, hide_index=True)
+        else:
+            st.info("⏸️ Pauză competițională ATP/WTA – meciurile revin la finalul lunii decembrie.")
+
+    st.divider()
+    st.subheader(f"📋 Toate selecțiile disponibile ({len(toate_f) + len(toate_t)} meciuri în următoarele {zile} zile)")
+    
+    t1, t2 = st.tabs([f"⚽ Fotbal ({len(toate_f)})", f"🎾 Tenis ({len(toate_t)})"])
+    with t1:
+        if not toate_f.empty:
+            st.dataframe(toate_f, use_container_width=True, hide_index=True)
+        else:
+            st.write("Niciun meci găsit.")
+    with t2:
+        if not toate_t.empty:
+            st.dataframe(toate_t, use_container_width=True, hide_index=True)
+        else:
+            st.write("Niciun meci de tenis activ momentan.")
 
 elif pag == "🎟️ Generator Bilete (2 -> 20 meciuri)":
     comb = pd.concat([toate_f.assign(Sport="Fotbal"), toate_t.assign(Sport="Tenis")], ignore_index=True) if (not toate_f.empty or not toate_t.empty) else pd.DataFrame()
