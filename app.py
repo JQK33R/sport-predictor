@@ -65,7 +65,7 @@ def xg_rec(rec, gazda):
 @st.cache_data(ttl=14400)
 def get_fotbal(zile):
     res, baza = [], espn() + "soccer/"
-        ligi = {"fifa.world": ("Cupa Mondială", 1, 1.05),
+    ligi = {"fifa.world": ("Cupa Mondială", 1, 1.05),
         "uefa.euro": ("Campionatul European (EURO)", 1, 1.05),
         "uefa.nations": ("Liga Națiunilor (Nations League)", 1, 1.00),
         "uefa.champions": ("Champions League", 1, 1.00),
