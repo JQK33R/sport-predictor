@@ -65,8 +65,7 @@ def xg_rec(rec, gazda):
 @st.cache_data(ttl=14400)
 def get_fotbal(zile):
     res, baza = [], espn() + "soccer/"
-        ligi = {
-        "fifa.world": ("Cupa Mondială", 1, 1.05),
+        ligi = {"fifa.world": ("Cupa Mondială", 1, 1.05),
         "uefa.euro": ("Campionatul European (EURO)", 1, 1.05),
         "uefa.nations": ("Liga Națiunilor (Nations League)", 1, 1.00),
         "uefa.champions": ("Champions League", 1, 1.00),
@@ -91,8 +90,7 @@ def get_fotbal(zile):
         "esp.2": ("Spania 2 - La Liga 2", 3, 1.15),
         "ita.2": ("Italia 2 - Serie B", 3, 1.15),
         "fra.2": ("Franța 2 - Ligue 2", 3, 1.05),
-        "ned.2": ("Olanda 2 - Eerste Divisie", 3, 0.90)
-    }
+        "ned.2": ("Olanda 2 - Eerste Divisie", 3, 0.90)}
 
     azi = datetime.now()
     for cod, (nume, nivel, fc) in ligi.items():
