@@ -28,8 +28,8 @@ def prob_castig_repriza(mg_rep, mo_rep):
                 p_o += p
     return p_g, p_o
 
-def calcul_poisson(mg, mo):
-    p1 = px = p2 = p25 = pgg = 0.0
+def calcul_poisson(mg, mo, factor_cartonase=1.0):
+    p1 = px = p2 = p15 = p25 = pgg = 0.0
     for i in range(7):
         for j in range(7):
             p = poisson_pmf(i, mg) * poisson_pmf(j, mo)
@@ -39,6 +39,8 @@ def calcul_poisson(mg, mo):
                 px += p
             else:
                 p2 += p
+            if (i + j) > 1.5:
+                p15 += p
             if (i + j) > 2.5:
                 p25 += p
             if i > 0 and j > 0:
@@ -49,14 +51,25 @@ def calcul_poisson(mg, mo):
     w1h = 1.0 - ((1.0 - pg_r1) * (1.0 - pg_r2))
     w2h = 1.0 - ((1.0 - po_r1) * (1.0 - po_r2))
 
+    # Estimare Cornere (bazata pe intensitatea ofensiva mg + mo)
+    total_xg = mg + mo
+    cornere_est = round(6.8 + (total_xg * 1.15), 1)
+
+    # Estimare Cartonase (meciurile echilibrate au tensiune mai mare)
+    echilibru = 1.0 - min(1.0, abs(mg - mo) / 2.5)
+    cartonase_est = round((3.4 + (echilibru * 1.3)) * factor_cartonase, 1)
+
     return {
         "Victorie Gazde (%)": round(p1 * 100, 1),
         "Egal (%)": round(px * 100, 1),
         "Victorie Oaspeți (%)": round(p2 * 100, 1),
         "Gazde Câștigă 1 Repriză (%)": round(w1h * 100, 1),
         "Oaspeți Câștigă 1 Repriză (%)": round(w2h * 100, 1),
+        "Peste 1.5 Goluri (%)": round(p15 * 100, 1),
         "Peste 2.5 Goluri (%)": round(p25 * 100, 1),
-        "Ambele Marchează (%)": round(pgg * 100, 1)
+        "Ambele Marchează (%)": round(pgg * 100, 1),
+        "Cornere Estimate": cornere_est,
+        "Cartonașe Estimate": cartonase_est
     }
 
 def calcul_elo(ea, eb):
@@ -86,27 +99,28 @@ def estimare_xg_din_record(record_str, este_gazda):
 def get_fotbal(zile):
     res = []
     baza = espn_url() + "soccer/"
+    # cod -> (Nume Liga, Nivel, Factor Cartonase pe liga)
     ligi = {
-        "uefa.champions": ("Liga Campionilor", 1),
-        "eng.1": ("Anglia - Premier League", 1),
-        "esp.1": ("Spania - La Liga", 1),
-        "ita.1": ("Italia - Serie A", 1),
-        "ger.1": ("Germania - Bundesliga", 1),
-        "fra.1": ("Franța - Ligue 1", 1),
-        "rou.1": ("România - Superliga", 1),
-        "ned.1": ("Olanda - Eredivisie", 2),
-        "por.1": ("Portugalia - Primeira Liga", 2),
-        "tur.1": ("Turcia - Super Lig", 2),
-        "sco.1": ("Scoția - Premiership", 2),
-        "bel.1": ("Belgia - Pro League", 2),
-        "eng.2": ("Anglia 2 - Championship", 3),
-        "eng.3": ("Anglia 3 - League One", 3),
-        "esp.2": ("Spania 2 - La Liga 2", 3),
-        "ita.2": ("Italia 2 - Serie B", 3),
-        "ger.2": ("Germania 2 - 2. Bundesliga", 3)
+        "uefa.champions": ("Liga Campionilor", 1, 1.00),
+        "eng.1": ("Anglia - Premier League", 1, 0.90),
+        "esp.1": ("Spania - La Liga", 1, 1.15),
+        "ita.1": ("Italia - Serie A", 1, 1.10),
+        "ger.1": ("Germania - Bundesliga", 1, 0.95),
+        "fra.1": ("Franța - Ligue 1", 1, 1.00),
+        "rou.1": ("România - Superliga", 1, 1.20),
+        "ned.1": ("Olanda - Eredivisie", 2, 0.85),
+        "por.1": ("Portugalia - Primeira Liga", 2, 1.15),
+        "tur.1": ("Turcia - Super Lig", 2, 1.15),
+        "sco.1": ("Scoția - Premiership", 2, 1.00),
+        "bel.1": ("Belgia - Pro League", 2, 0.95),
+        "eng.2": ("Anglia 2 - Championship", 3, 0.95),
+        "eng.3": ("Anglia 3 - League One", 3, 0.95),
+        "esp.2": ("Spania 2 - La Liga 2", 3, 1.15),
+        "ita.2": ("Italia 2 - Serie B", 3, 1.15),
+        "ger.2": ("Germania 2 - 2. Bundesliga", 3, 1.00)
     }
     azi = datetime.now()
-    for cod, (nume, nivel) in ligi.items():
+    for cod, (nume, nivel, f_cart) in ligi.items():
         for d in range(zile):
             zi = (azi + timedelta(days=d)).strftime("%Y%m%d")
             try:
@@ -121,7 +135,7 @@ def get_fotbal(zile):
                             rec_o = eq[1].get("records", [{}])[0].get("summary", "0-0-0")
                             xg_g = estimare_xg_din_record(rec_g, True)
                             xg_o = estimare_xg_din_record(rec_o, False)
-                            probs = calcul_poisson(xg_g, xg_o)
+                            probs = calcul_poisson(xg_g, xg_o, f_cart)
                             res.append({
                                 "Nivel": nivel,
                                 "Categorie Ligă": "1. Ligi de Top" if nivel == 1 else ("2. Ligi Medii" if nivel == 2 else "3. Ligi Inferioare"),
@@ -178,14 +192,14 @@ if st.sidebar.button("🔄 Actualizează datele"):
     st.cache_data.clear()
     st.rerun()
 
-with st.spinner("Se încarcă meciurile (Ligi de Top -> Medii -> Inferioare)..."):
+with st.spinner("Se încarcă meciurile și statisticile..."):
     df_f = get_fotbal(zile)
     df_t = get_tenis()
 
 if pag == "🏠 Panou Principal":
     c1, c2 = st.columns([3, 2])
     with c1:
-        st.subheader(f"⚽ Fotbal ({len(df_f)} meciuri – ordonate după valoarea ligii)")
+        st.subheader(f"⚽ Fotbal ({len(df_f)} meciuri)")
         if not df_f.empty:
             st.dataframe(df_f, use_container_width=True)
         else:
@@ -198,7 +212,7 @@ if pag == "🏠 Panou Principal":
             st.info("Nu sunt meciuri ATP/WTA active acum.")
 
 elif pag == "⚽ Analiză Fotbal":
-    st.subheader("⚽ Analiză Fotbal")
+    st.subheader("⚽ Analiză Fotbal Detaliată")
     if not df_f.empty:
         cat_disp = sorted(df_f["Categorie Ligă"].unique().tolist())
         cat_sel = st.multiselect("Alege nivelul ligii:", cat_disp, default=cat_disp)
@@ -220,20 +234,3 @@ elif pag == "🎾 Analiză Tenis":
     if not df_t.empty:
         st.dataframe(df_t, use_container_width=True)
         m = st.selectbox("Salvează un meci în lista ta:", (df_t["Jucător 1"] + " vs " + df_t["Jucător 2"]).tolist())
-        if st.button("➕ Salvează meciul de tenis"):
-            st.session_state.watchlist.append({"Sport": "Tenis", "Meci": m, "Salvat la": datetime.now().strftime("%Y-%m-%d")})
-            st.success(f"Meciul {m} a fost salvat!")
-
-elif pag == "📌 Meciuri Salvate":
-    st.subheader("📌 Meciurile tale salvate")
-    if st.session_state.watchlist:
-        st.table(pd.DataFrame(st.session_state.watchlist))
-        if st.button("🗑️ Șterge toată lista"):
-            st.session_state.watchlist = []
-            st.rerun()
-    else:
-        st.info("Nu ai salvat încă niciun meci.")
-
-elif pag == "🧮 Calculator și Cotă Corectă":
-    st.subheader("🧮 Simulator Meci și Verificare Cotă")
-    c1, c2, c3 = st.columns(3)
