@@ -9,6 +9,10 @@ st.set_page_config(page_title="SportAI Predictor Live", page_icon="📊", layout
 if "watchlist" not in st.session_state:
     st.session_state.watchlist = []
 
+HEADERS_BROWSER = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+}
+
 def poisson_pmf(k, mu):
     return (mu ** k) * math.exp(-mu) / math.factorial(k)
 
@@ -43,39 +47,69 @@ def incarca_meciuri_fotbal(zile_in_avans):
     meciuri_gasite = []
     baza = get_espn_host() + "soccer/"
     ligi = {
-        "eng.1": "Premier League", "eng.2": "Championship", "esp.1": "La Liga",
-        "ita.1": "Serie A", "ger.1": "Bundesliga", "fra.1": "Ligue 1",
-        "rou.1": "Superliga RO", "uefa.champions": "Champions League",
-        "ned.1": "Eredivisie", "por.1": "Primeira Liga", "tur.1": "Super Lig"
+        "eng.1": "Premier League", "eng.2": "Championship", "eng.3": "League One",
+        "esp.1": "La Liga", "ita.1": "Serie A", "ger.1": "Bundesliga",
+        "fra.1": "Ligue 1", "rou.1": "Superliga RO", "uefa.champions": "Champions League",
+        "ned.1": "Eredivisie", "por.1": "Primeira Liga", "tur.1": "Super Lig",
+        "sco.1": "Premiership Scoția", "bel.1": "Belgia Pro League"
     }
     azi = datetime.now()
-    interval = f"{azi.strftime('%Y%m%d')}-{(azi + timedelta(days=zile_in_avans)).strftime('%Y%m%d')}"
-
+    
     for cod, nume_liga in ligi.items():
         try:
-            r = requests.get(f"{baza}{cod}/scoreboard?dates={interval}", timeout=8)
-            for event in r.json().get("events", []):
-                comps = event.get("competitions", [{}])[0]
-                echipe = comps.get("competitors", [])
-                if len(echipe) == 2:
-                    gazde = echipe[0].get("team", {}).get("displayName", "Gazde")
-                    oaspeti = echipe[1].get("team", {}).get("displayName", "Oaspeți")
-                    rec_g = echipe[0].get("records", [{}])[0].get("summary", "0-0-0")
-                    rec_o = echipe[1].get("records", [{}])[0].get("summary", "0-0-0")
-                    xg_g = 1.65 + (0.15 if rec_g[:1] > rec_o[:1] else -0.1)
-                    xg_o = 1.25 + (0.15 if rec_o[:1] > rec_g[:1] else -0.1)
-                    probs = calcul_poisson_fotbal(round(xg_g, 2), round(xg_o, 2))
-                    meciuri_gasite.append({
-                        "Data": event.get("date", "")[:16].replace("T", " "),
-                        "Liga": nume_liga,
-                        "Meci": f"{gazde} vs {oaspeti}",
-                        **probs
-                    })
+            # Cerem programul general al ligii + zilele următoare
+            url = f"{baza}{cod}/scoreboard"
+            r = requests.get(url, headers=HEADERS_BROWSER, timeout=8)
+            if r.status_code == 200:
+                data = r.json()
+                for event in data.get("events", []):
+                    comps = event.get("competitions", [{}])[0]
+                    echipe = comps.get("competitors", [])
+                    if len(echipe) == 2:
+                        gazde = echipe[0].get("team", {}).get("displayName", "Gazde")
+                        oaspeti = echipe[1].get("team", {}).get("displayName", "Oaspeți")
+                        rec_g = echipe[0].get("records", [{}])[0].get("summary", "0-0-0")
+                        rec_o = echipe[1].get("records", [{}])[0].get("summary", "0-0-0")
+                        xg_g = 1.65 + (0.15 if rec_g[:1] > rec_o[:1] else -0.1)
+                        xg_o = 1.25 + (0.15 if rec_o[:1] > rec_g[:1] else -0.1)
+                        probs = calcul_poisson_fotbal(round(xg_g, 2), round(xg_o, 2))
+                        meciuri_gasite.append({
+                            "Data": event.get("date", "")[:16].replace("T", " "),
+                            "Liga": nume_liga,
+                            "Meci": f"{gazde} vs {oaspeti}",
+                            **probs
+                        })
         except Exception:
             pass
+
+        # Căutăm și pe fiecare zi din intervalul selectat (pentru etapa următoare)
+        for d in range(1, min(zile_in_avans + 1, 15), 2):
+            zi_str = (azi + timedelta(days=d)).strftime("%Y%m%d")
+            try:
+                r2 = requests.get(f"{baza}{cod}/scoreboard?dates={zi_str}", headers=HEADERS_BROWSER, timeout=6)
+                if r2.status_code == 200:
+                    for event in r2.json().get("events", []):
+                        comps = event.get("competitions", [{}])[0]
+                        echipe = comps.get("competitors", [])
+                        if len(echipe) == 2:
+                            gazde = echipe[0].get("team", {}).get("displayName", "Gazde")
+                            oaspeti = echipe[1].get("team", {}).get("displayName", "Oaspeți")
+                            meci_nume = f"{gazde} vs {oaspeti}"
+                            data_m = event.get("date", "")[:16].replace("T", " ")
+                            if not any(m["Meci"] == meci_nume and m["Data"] == data_m for m in meciuri_gasite):
+                                probs = calcul_poisson_fotbal(1.60, 1.30)
+                                meciuri_gasite.append({
+                                    "Data": data_m,
+                                    "Liga": nume_liga,
+                                    "Meci": meci_nume,
+                                    **probs
+                                })
+            except Exception:
+                pass
+
     df = pd.DataFrame(meciuri_gasite)
     if not df.empty:
-        df = df.sort_values("Data").reset_index(drop=True)
+        df = df.drop_duplicates(subset=["Data", "Meci"]).sort_values("Data").reset_index(drop=True)
     return df
 
 @st.cache_data(ttl=14400)
@@ -84,7 +118,7 @@ def incarca_meciuri_tenis():
     baza = get_espn_host() + "tennis/"
     for circuit, url_base in [("ATP", baza + "atp/scoreboard"), ("WTA", baza + "wta/scoreboard")]:
         try:
-            r = requests.get(url_base, timeout=8)
+            r = requests.get(url_base, headers=HEADERS_BROWSER, timeout=8)
             for event in r.json().get("events", []):
                 turneu = event.get("name", circuit)
                 for group in event.get("groupings", []):
@@ -173,4 +207,3 @@ elif pagina == "🧮 Calculator & Value Bet":
     if valoare > 0:
         st.success(f"✅ VALUE BET pe Solist 1! Avantaj matematic: +{valoare}% (Probabilitate reală {rez['1 (%)']}% vs Cota {cota})")
     else:
-        st.warning(f"❌ Fără valoare matematică pe Solist 1 ({valoare}%). Cota minimă corectă ar trebui să fie {round(1/prob_1, 2)}.")
