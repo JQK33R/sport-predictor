@@ -143,10 +143,10 @@ if pag == "🏆 Top 10 Cote":
     c1, c2 = st.columns(2)
     with c1:
         st.subheader("⚽ Top 10 Fotbal (1.25 - 2.00)")
-        st.dataframe(tf, use_container_width=True) if not tf.empty else st.info("Fără selecții.")
+        st.dataframe(tf, use_container_width=True) 
     with c2:
         st.subheader("🎾 Top 10 Tenis (1.25 - 2.00)")
-        st.dataframe(tt, use_container_width=True) if not tt.empty else st.info("Fără selecții.")
+        st.dataframe(tt, use_container_width=True)
 
 elif pag == "🎟️ Generator Bilete (2 -> 20 meciuri)":
     comb = pd.concat([toate_f.assign(Sport="Fotbal"), toate_t.assign(Sport="Tenis")], ignore_index=True) if (not toate_f.empty or not toate_t.empty) else pd.DataFrame()
