@@ -65,7 +65,35 @@ def xg_rec(rec, gazda):
 @st.cache_data(ttl=14400)
 def get_fotbal(zile):
     res, baza = [], espn() + "soccer/"
-    ligi = {"uefa.champions": ("Liga Campionilor", 1, 1.0), "eng.1": ("Premier League", 1, 0.9), "esp.1": ("La Liga", 1, 1.15), "ita.1": ("Serie A", 1, 1.1), "ger.1": ("Bundesliga", 1, 0.95), "fra.1": ("Ligue 1", 1, 1.0), "rou.1": ("Superliga RO", 1, 1.2), "ned.1": ("Eredivisie", 2, 0.85), "por.1": ("Primeira Liga", 2, 1.15), "tur.1": ("Super Lig", 2, 1.15), "sco.1": ("Premiership Scoția", 2, 1.0), "bel.1": ("Belgia Pro", 2, 0.95), "eng.2": ("Championship", 3, 0.95), "eng.3": ("League One", 3, 0.95), "esp.2": ("La Liga 2", 3, 1.15), "ita.2": ("Serie B", 3, 1.15)}
+        ligi = {
+        "fifa.world": ("Cupa Mondială", 1, 1.05),
+        "uefa.euro": ("Campionatul European (EURO)", 1, 1.05),
+        "uefa.nations": ("Liga Națiunilor (Nations League)", 1, 1.00),
+        "uefa.champions": ("Champions League", 1, 1.00),
+        "uefa.europa": ("Europa League", 1, 1.05),
+        "uefa.europa.conf": ("Conference League", 1, 1.05),
+        "eng.1": ("Anglia - Premier League", 1, 0.90),
+        "esp.1": ("Spania - La Liga", 1, 1.15),
+        "ita.1": ("Italia - Serie A", 1, 1.10),
+        "fra.1": ("Franța - Ligue 1", 1, 1.00),
+        "rou.1": ("România - Superliga", 1, 1.20),
+        "ned.1": ("Olanda - Eredivisie", 2, 0.85),
+        "por.1": ("Portugalia - Primeira Liga", 2, 1.15),
+        "tur.1": ("Turcia - Super Lig", 2, 1.15),
+        "bel.1": ("Belgia - Pro League", 2, 0.95),
+        "sco.1": ("Scoția - Premiership", 2, 1.00),
+        "sui.1": ("Elveția - Super League", 2, 1.00),
+        "cze.1": ("Cehia - First League", 2, 1.05),
+        "eng.2": ("Anglia 2 - Championship", 3, 0.95),
+        "eng.3": ("Anglia 3 - League One", 3, 0.95),
+        "eng.4": ("Anglia 4 - League Two", 3, 0.95),
+        "eng.5": ("Anglia 5 - National League", 3, 0.95),
+        "esp.2": ("Spania 2 - La Liga 2", 3, 1.15),
+        "ita.2": ("Italia 2 - Serie B", 3, 1.15),
+        "fra.2": ("Franța 2 - Ligue 2", 3, 1.05),
+        "ned.2": ("Olanda 2 - Eerste Divisie", 3, 0.90)
+    }
+
     azi = datetime.now()
     for cod, (nume, nivel, fc) in ligi.items():
         for d in range(zile):
