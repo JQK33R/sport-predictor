@@ -16,7 +16,6 @@ def calcul_poisson_fotbal(media_gazde, media_oaspeti):
     max_goluri = 6
     prob_1, prob_x, prob_2 = 0, 0, 0
     prob_peste_25, prob_gg = 0, 0
-    
     for i in range(max_goluri + 1):
         for j in range(max_goluri + 1):
             p = poisson_pmf(i, media_gazde) * poisson_pmf(j, media_oaspeti)
@@ -30,7 +29,6 @@ def calcul_poisson_fotbal(media_gazde, media_oaspeti):
                 prob_peste_25 += p
             if i > 0 and j > 0:
                 prob_gg += p
-                
     return {
         "1 (%)": round(prob_1 * 100, 1),
         "X (%)": round(prob_x * 100, 1),
@@ -49,22 +47,17 @@ def calcul_elo_tenis(elo_a, elo_b):
 @st.cache_data(ttl=21600)
 def incarca_meciuri_fotbal(api_key, zile_in_avans, doar_ligi_top):
     if not api_key:
-        return pd.DataFrame(), "Introdu cheia ta API-SPORTS în căsuța din meniul din stânga!"
-    
+        return pd.DataFrame(), "Introdu cheia ta API-SPORTS în căsuța din stânga!"
     headers = {"x-apisports-key": api_key.strip()}
     ligi_interes = {
-        39: "Premier League", 40: "Championship", 41: "League One", 42: "League Two",
-        140: "La Liga", 141: "La Liga 2", 135: "Serie A", 136: "Serie B",
+        39: "Premier League", 40: "Championship", 140: "La Liga", 135: "Serie A",
         78: "Bundesliga", 61: "Ligue 1", 283: "Superliga RO", 2: "Champions League",
-        88: "Eredivisie (Olanda)", 94: "Primeira Liga (Portugalia)", 144: "Jupiler Pro (Belgia)",
-        203: "Super Lig (Turcia)", 179: "Premiership (Scoția)", 197: "Super League (Grecia)",
-        307: "Pro League (Arabia Saudită)", 71: "Serie A (Brazilia)"
+        88: "Eredivisie", 94: "Primeira Liga", 144: "Belgia", 203: "Turcia"
     }
-    
     azi = datetime.now()
     meciuri_gasite = []
-    base_url = "https://api-sports.io" + "/fixtures?date="
-    
+    domeniu = "v3.football." + "api-sports.io"
+    base_url = "https://" + domeniu + "/fixtures?date="
     for d in range(zile_in_avans):
         data_cautata = (azi + timedelta(days=d)).strftime("%Y-%m-%d")
         try:
@@ -72,19 +65,15 @@ def incarca_meciuri_fotbal(api_key, zile_in_avans, doar_ligi_top):
             data = r.json()
             if "errors" in data and data["errors"]:
                 return pd.DataFrame(), f"Eroare API: {data['errors']}"
-                
             for item in data.get("response", []):
                 liga_id = item["league"]["id"]
                 nume_liga = f"{item['league']['country']} - {item['league']['name']}"
-                
                 if doar_ligi_top and liga_id not in ligi_interes:
                     continue
-                    
                 gazde = item["teams"]["home"]["name"]
                 oaspeti = item["teams"]["away"]["name"]
                 ora = item["fixture"]["date"][11:16]
                 probs = calcul_poisson_fotbal(1.65, 1.25)
-                
                 meciuri_gasite.append({
                     "Data": f"{data_cautata} {ora}",
                     "Liga": ligi_interes.get(liga_id, nume_liga),
@@ -93,17 +82,14 @@ def incarca_meciuri_fotbal(api_key, zile_in_avans, doar_ligi_top):
                 })
         except Exception as e:
             return pd.DataFrame(), f"Eroare conexiune: {e}"
-            
     return pd.DataFrame(meciuri_gasite), None
 
 @st.cache_data(ttl=21600)
 def incarca_meciuri_tenis():
     meciuri_tenis = []
-    espn_base = "https://espn.com" + "/apis/site/v2/sports/tennis/"
-    surse = [
-        ("ATP", espn_base + "atp/scoreboard"),
-        ("WTA", espn_base + "wta/scoreboard")
-    ]
+    domeniu_espn = "site.api." + "espn.com"
+    espn_base = "https://" + domeniu_espn + "/apis/site/v2/sports/tennis/"
+    surse = [("ATP", espn_base + "atp/scoreboard"), ("WTA", espn_base + "wta/scoreboard")]
     for circuit, url_base in surse:
         try:
             r = requests.get(url_base, timeout=10)
@@ -119,11 +105,9 @@ def incarca_meciuri_tenis():
                             j2 = competitors[1].get("athlete", {}).get("displayName", "Jucător 2")
                             rank1 = competitors[0].get("curatedRank", {}).get("current", 50)
                             rank2 = competitors[1].get("curatedRank", {}).get("current", 50)
-                            
                             elo1 = max(1500, 2250 - (rank1 * 3.5))
                             elo2 = max(1500, 2250 - (rank2 * 3.5))
                             p1, p2, gm = calcul_elo_tenis(elo1, elo2)
-                            
                             meciuri_tenis.append({
                                 "Data": data_meci,
                                 "Turneu": f"{circuit} - {turneu}",
@@ -135,14 +119,11 @@ def incarca_meciuri_tenis():
                             })
         except Exception:
             pass
-            
     return pd.DataFrame(meciuri_tenis)
 
 st.title("📊 SportAI Predictor – Date Reale")
-
 st.sidebar.header("🔑 Conectare & Filtre")
 
-# Încearcă să citească din Secrets, altfel îți dă căsuță direct pe ecran!
 cheie_salvata = ""
 try:
     cheie_salvata = st.secrets.get("APISPORTS_KEY", "")
@@ -150,10 +131,9 @@ except Exception:
     pass
 
 cheie_api = st.sidebar.text_input("Cheia ta API-SPORTS (32 caractere):", value=cheie_salvata, type="password")
-
 pagina = st.sidebar.radio("Alege secțiunea:", ["🏠 Dashboard Combinat", "⚽ Analiză Fotbal", "🎾 Analiză Tenis", "📌 Watchlist (Planificator)", "🧮 Calculator Manual"])
 zile_filtru = st.sidebar.slider("Zile în avans (Fotbal):", min_value=1, max_value=14, value=7)
-doar_top = st.sidebar.checkbox("Afișează doar ligile principale (20 ligi)", value=False)
+doar_top = st.sidebar.checkbox("Afișează doar ligile principale", value=False)
 
 if st.sidebar.button("🔄 Reîmprospătează datele acum"):
     st.cache_data.clear()
@@ -174,7 +154,7 @@ if pagina == "🏠 Dashboard Combinat":
         if not df_fotbal.empty:
             st.dataframe(df_fotbal, use_container_width=True)
         else:
-            st.info("Lipește cheia în meniul din stânga sus (la 'Cheia ta API-SPORTS') și apasă Enter.")
+            st.info("Lipește cheia în meniul din stânga sus și apasă Enter.")
     with col2:
         st.markdown(f"### 🎾 Tenis ({len(df_tenis)} meciuri)")
         if not df_tenis.empty:
@@ -189,7 +169,6 @@ elif pagina == "⚽ Analiză Fotbal":
         liga_sel = st.multiselect("Filtrează campionatul:", ligi_disp, default=ligi_disp[:5] if len(ligi_disp) > 5 else ligi_disp)
         df_f_filt = df_fotbal[df_fotbal["Liga"].isin(liga_sel)]
         st.dataframe(df_f_filt, use_container_width=True)
-        
         if not df_f_filt.empty:
             meci_selectat = st.selectbox("Adaugă un meci în Watchlist:", df_f_filt["Meci"].tolist())
             if st.button("➕ Salvează în Watchlist"):
@@ -226,7 +205,10 @@ elif pagina == "🧮 Calculator Manual":
         c1, c2 = st.columns(2)
         g = c1.number_input("Media goluri / xG Echipa Gazdă:", 0.1, 5.0, 1.8)
         o = c2.number_input("Media goluri / xG Echipa Oaspete:", 0.1, 5.0, 1.2)
-        rez = calcul_poisson_fotbal(g, o)
-        st.json(rez)
+        st.json(calcul_poisson_fotbal(g, o))
     else:
         c1, c2 = st.columns(2)
+        ea = c1.number_input("Rating Elo Jucător A:", 1200, 2400, 2050)
+        eb = c2.number_input("Rating Elo Jucător B:", 1200, 2400, 1980)
+        pa, pb, gm = calcul_elo_tenis(ea, eb)
+        st.write(f"**Șanse Jucător A:** {pa}% | **Șanse Jucător B:** {pb}% | **Game-uri estimate:** {gm}")
