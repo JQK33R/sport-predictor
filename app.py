@@ -12,6 +12,9 @@ HDR = {"User-Agent": "Mozilla/5.0"}
 def pmf(k, mu):
     return (mu ** k) * math.exp(-mu) / math.factorial(k)
 
+def cota_din_prob(p):
+    return round((100.0 / p) * 0.95, 2) if p > 1.0 else 50.0
+
 def repriza(mg, mo):
     pg = po = 0.0
     for i in range(6):
@@ -34,21 +37,26 @@ def calcul_poisson(mg, mo, fc=1.0):
             if i > 0 and j > 0: pgg += p
     g1, o1 = repriza(mg * 0.45, mo * 0.45)
     g2, o2 = repriza(mg * 0.55, mo * 0.55)
-    w1h = 1.0 - (1.0 - g1) * (1.0 - g2)
-    w2h = 1.0 - (1.0 - o1) * (1.0 - o2)
+    w1h = (1.0 - (1.0 - g1) * (1.0 - g2)) * 100
+    w2h = (1.0 - (1.0 - o1) * (1.0 - o2)) * 100
+    p1, px, p2, p15, p25, pgg = p1*100, px*100, p2*100, p15*100, p25*100, pgg*100
     return {
-        "Victorie Gazde (%)": round(p1 * 100, 1), "Egal (%)": round(px * 100, 1),
-        "Victorie Oaspeți (%)": round(p2 * 100, 1), "Gazde Câștigă 1 Repriză (%)": round(w1h * 100, 1),
-        "Oaspeți Câștigă 1 Repriză (%)": round(w2h * 100, 1), "Peste 1.5 Goluri (%)": round(p15 * 100, 1),
-        "Peste 2.5 Goluri (%)": round(p25 * 100, 1), "Ambele Marchează (%)": round(pgg * 100, 1),
+        "1 (%)": round(p1, 1), "Cotă 1": cota_din_prob(p1),
+        "X (%)": round(px, 1), "Cotă X": cota_din_prob(px),
+        "2 (%)": round(p2, 1), "Cotă 2": cota_din_prob(p2),
+        "Gazde 1 Rep (%)": round(w1h, 1), "Cotă W1H": cota_din_prob(w1h),
+        "Oaspeți 1 Rep (%)": round(w2h, 1), "Cotă W2H": cota_din_prob(w2h),
+        "Peste 1.5 (%)": round(p15, 1), "Cotă 1.5+": cota_din_prob(p15),
+        "Peste 2.5 (%)": round(p25, 1), "Cotă 2.5+": cota_din_prob(p25),
+        "GG (%)": round(pgg, 1), "Cotă GG": cota_din_prob(pgg),
         "Cornere": round(6.8 + (mg + mo) * 1.15, 1),
         "Cartonașe": round((3.4 + (1.0 - min(1.0, abs(mg - mo) / 2.5)) * 1.3) * fc, 1)
     }
 
 def calcul_elo(ea, eb):
-    pa = 1.0 / (1.0 + 10.0 ** ((eb - ea) / 400.0))
-    pb = 1.0 - pa
-    return round(pa * 100, 1), round(pb * 100, 1), round(19.5 + (1.0 - abs(pa - pb)) * 5.5, 1)
+    pa = (1.0 / (1.0 + 10.0 ** ((eb - ea) / 400.0))) * 100
+    pb = 100.0 - pa
+    return round(pa, 1), cota_din_prob(pa), round(pb, 1), cota_din_prob(pb), round(19.5 + (1.0 - abs(pa - pb)/100.0) * 5.5, 1)
 
 def espn():
     d = chr(46)
@@ -114,24 +122,22 @@ def get_tenis():
                             if len(cs) == 2:
                                 j1, j2 = cs[0].get("athlete", {}).get("displayName", "J1"), cs[1].get("athlete", {}).get("displayName", "J2")
                                 r1, r2 = cs[0].get("curatedRank", {}).get("current", 50), cs[1].get("curatedRank", {}).get("current", 50)
-                                pa, pb, gm = calcul_elo(max(1500, 2250 - r1 * 3.5), max(1500, 2250 - r2 * 3.5))
-                                res.append({"Data": cp.get("date", "")[:10], "Turneu": f"{c} - {t}", "Jucător 1": f"{j1} (#{r1})", "Jucător 2": f"{j2} (#{r2})", "Șanse J1 (%)": pa, "Șanse J2 (%)": pb, "Game-uri": gm})
+                                pa, ca, pb, cb, gm = calcul_elo(max(1500, 2250 - r1 * 3.5), max(1500, 2250 - r2 * 3.5))
+                                res.append({"Data": cp.get("date", "")[:10], "Turneu": f"{c} - {t}", "Jucător 1": f"{j1} (#{r1})", "J1 (%)": pa, "Cotă J1": ca, "Jucător 2": f"{j2} (#{r2})", "J2 (%)": pb, "Cotă J2": cb, "Game-uri": gm})
         except Exception:
             pass
     return pd.DataFrame(res)
 
 def top10_f(df):
     if df.empty: return pd.DataFrame()
-    piete = ["Peste 1.5 Goluri (%)", "Gazde Câștigă 1 Repriză (%)", "Oaspeți Câștigă 1 Repriză (%)", "Victorie Gazde (%)", "Victorie Oaspeți (%)", "Peste 2.5 Goluri (%)", "Ambele Marchează (%)"]
+    piete = [("1 (%)", "Cotă 1", "Victorie Gazde"), ("2 (%)", "Cotă 2", "Victorie Oaspeți"), ("Gazde 1 Rep (%)", "Cotă W1H", "Gazde 1 Repriză"), ("Oaspeți 1 Rep (%)", "Cotă W2H", "Oaspeți 1 Repriză"), ("Peste 1.5 (%)", "Cotă 1.5+", "Peste 1.5 Goluri"), ("Peste 2.5 (%)", "Cotă 2.5+", "Peste 2.5 Goluri"), ("GG (%)", "Cotă GG", "Ambele Marchează")]
     sel = []
     for _, r in df.iterrows():
         best = None
-        for col in piete:
-            prob = r[col]
-            if prob > 0:
-                cota = round((100.0 / prob) * 0.95, 2)
-                if 1.25 <= cota <= 2.00 and (best is None or prob > best["Șansă (%)"]):
-                    best = {"Nivel": r["Nivel"], "Data": r["Data"], "Campionat": r["Campionat"], "Meci": r["Meci"], "Pronostic": col.replace(" (%)", ""), "Șansă (%)": prob, "Cotă Est.": cota}
+        for col_p, col_c, nume in piete:
+            cota, prob = r[col_c], r[col_p]
+            if 1.25 <= cota <= 2.00 and (best is None or prob > best["Șansă (%)"]):
+                best = {"Nivel": r["Nivel"], "Data": r["Data"], "Campionat": r["Campionat"], "Meci": r["Meci"], "Pronostic": nume, "Șansă (%)": prob, "Cotă Est.": cota}
         if best: sel.append(best)
     out = pd.DataFrame(sel)
     return out.sort_values(["Nivel", "Șansă (%)"], ascending=[True, False]).drop(columns=["Nivel"]).head(10).reset_index(drop=True) if not out.empty else out
@@ -140,12 +146,10 @@ def top10_t(df):
     if df.empty: return pd.DataFrame()
     sel = []
     for _, r in df.iterrows():
-        for col, juc in [("Șanse J1 (%)", r["Jucător 1"]), ("Șanse J2 (%)", r["Jucător 2"])]:
-            prob = r[col]
-            if prob > 0:
-                cota = round((100.0 / prob) * 0.95, 2)
-                if 1.25 <= cota <= 2.00:
-                    sel.append({"Data": r["Data"], "Turneu": r["Turneu"], "Meci": f"{r['Jucător 1']} vs {r['Jucător 2']}", "Pronostic": f"Câștigă {juc}", "Șansă (%)": prob, "Cotă Est.": cota})
+        for col_p, col_c, juc in [("J1 (%)", "Cotă J1", r["Jucător 1"]), ("J2 (%)", "Cotă J2", r["Jucător 2"])]:
+            cota, prob = r[col_c], r[col_p]
+            if 1.25 <= cota <= 2.00:
+                sel.append({"Data": r["Data"], "Turneu": r["Turneu"], "Meci": f"{r['Jucător 1']} vs {r['Jucător 2']}", "Pronostic": f"Câștigă {juc}", "Șansă (%)": prob, "Cotă Est.": cota})
     out = pd.DataFrame(sel)
     return out.drop_duplicates(subset=["Meci"]).sort_values("Șansă (%)", ascending=False).head(10).reset_index(drop=True) if not out.empty else out
 
@@ -163,11 +167,11 @@ if pag == "🏆 Top 10 Cote (1.25 - 2.00)":
     with c1:
         st.subheader("⚽ Top 10 Fotbal (1.25 - 2.00)")
         tf = top10_f(df_f)
-        st.dataframe(tf, use_container_width=True) if not tf.empty else st.info("Fără meciuri în acest interval.")
+        st.dataframe(tf, use_container_width=True) if not tf.empty else st.info("Fără selecții.")
     with c2:
         st.subheader("🎾 Top 10 Tenis (1.25 - 2.00)")
         tt = top10_t(df_t)
-        st.dataframe(tt, use_container_width=True) if not tt.empty else st.info("Fără meciuri în acest interval.")
+        st.dataframe(tt, use_container_width=True) if not tt.empty else st.info("Fără selecții.")
 elif pag == "🏠 Panou Principal":
     c1, c2 = st.columns([3, 2])
     with c1:
@@ -182,18 +186,27 @@ elif pag == "⚽ Analiză Fotbal":
         sel_c = st.multiselect("Nivel ligă:", sorted(df_a["Categorie"].unique()), default=sorted(df_a["Categorie"].unique()))
         df_filt = df_a[df_a["Categorie"].isin(sel_c)]
         st.dataframe(df_filt, use_container_width=True)
+        if not df_filt.empty:
+            m = st.selectbox("Salvează meci:", df_filt["Meci"].tolist())
+            if st.button("➕ Salvează"):
+                st.session_state.watchlist.append({"Sport": "Fotbal", "Meci": m, "Data": datetime.now().strftime("%Y-%m-%d")})
+                st.success("Salvat!")
 elif pag == "🎾 Analiză Tenis":
     if not df_t.empty:
-        st.dataframe(df_t, use_container_width=True)
+st.dataframe(df_t, use_container_width=True)
+m = st.selectbox("Salvează meci:", (df_t["Jucător 1"] + " vs " + df_t["Jucător 2"]).tolist())
+if st.button("➕ Salvează Tenis"):
+st.session_state.watchlist.append({"Sport": "Tenis", "Meci": m, "Data": datetime.now().strftime("%Y-%m-%d")})
+st.success("Salvat!")
 elif pag == "📌 Meciuri Salvate":
-    st.table(pd.DataFrame(st.session_state.watchlist)) if st.session_state.watchlist else st.info("Lista este goală.")
+st.table(pd.DataFrame(st.session_state.watchlist)) if st.session_state.watchlist else st.info("Lista este goală.")
 elif pag == "🧮 Calculator Cotă":
-    c1, c2, c3 = st.columns(3)
-    g = c1.number_input("Goluri așteptate Gazde:", 0.1, 5.0, 1.8)
-    o = c2.number_input("Goluri așteptate Oaspeți:", 0.1, 5.0, 1.2)
-    piata = c3.selectbox("Pronostic:", ["Victorie Gazde (%)", "Victorie Oaspeți (%)", "Gazde Câștigă 1 Repriză (%)", "Oaspeți Câștigă 1 Repriză (%)", "Peste 1.5 Goluri (%)", "Peste 2.5 Goluri (%)", "Ambele Marchează (%)"])
-    cota = st.number_input("Cota casei:", 1.01, 20.0, 1.45)
-    rez = calcul_poisson(g, o)
+c1, c2, c3 = st.columns(3)
+g = c1.number_input("Goluri Gazde:", 0.1, 5.0, 1.8)
+o = c2.number_input("Goluri Oaspeți:", 0.1, 5.0, 1.2)
+piata = c3.selectbox("Pronostic:", ["1 (%)", "2 (%)", "Gazde 1 Rep (%)", "Oaspeți 1 Rep (%)", "Peste 1.5 (%)", "Peste 2.5 (%)", "GG (%)"])
+cota = st.number_input("Cota casei:", 1.01, 20.0, 1.45)
+rez = calcul_poisson(g, o)
 st.json(rez)
 val = round(((rez[piata] / 100.0) * cota - 1.0) * 100.0, 1)
 st.success(f"✅ COTĂ AVANTAJOASĂ: +{val}%") if val > 0 else st.warning(f"❌ Cotă prea mică ({val}%).")
