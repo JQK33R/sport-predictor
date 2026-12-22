@@ -180,6 +180,21 @@ elif pag == "🎯 Scoruri Exacte" and not df_f.empty:
         dfs = pd.DataFrame(rw["TopScoruri"], columns=["Scor Exact", "Șansă (%)"])
         dfs["Cotă Est."] = dfs["Șansă (%)"].apply(cota)
         st.table(dfs)
+elif pag == "🎯 Scoruri Exacte":
+    if not df_f.empty:
+        msel = st.selectbox("Alege meciul:", df_f["Meci"].tolist())
+        rw = df_f[df_f["Meci"] == msel].iloc[0]
+        c1, c2 = st.columns(2)
+        with c1:
+            st.write(f"**{rw['Campionat']}** | {rw['Data']} | Goluri așteptate: `{rw['xG_G']} - {rw['xG_O']}`")
+            st.write(f"• **1 / X / 2:** `{rw['1 (%)']}%` ({rw['Cotă 1']}) | `{rw['X (%)']}%` ({rw['Cotă X']}) | `{rw['2 (%)']}%` ({rw['Cotă 2']})")
+            st.write(f"• **Câștigă 1 Repriză:** Gazde `{rw['Gazde 1 Rep (%)']}%` ({rw['Cotă W1H']}) | Oaspeți `{rw['Oaspeți 1 Rep (%)']}%` ({rw['Cotă W2H']})")
+            st.write(f"• **Goluri:** 1.5+ `{rw['Peste 1.5 (%)']}%` ({rw['Cotă 1.5+']}) | 2.5+ `{rw['Peste 2.5 (%)']}%` ({rw['Cotă 2.5+']}) | GG `{rw['GG (%)']}%` ({rw['Cotă GG']})")
+            st.write(f"• **Cornere Estimate:** `{rw['Cornere']}` | **Cartonașe Estimate:** `{rw['Cartonașe']}`")
+        with c2:
+            dfs = pd.DataFrame(rw["TopScoruri"], columns=["Scor Exact", "Șansă (%)"])
+            dfs["Cotă Est."] = dfs["Șansă (%)"].apply(cota)
+            st.table(dfs)
 
 elif pag == "🏠 Panou Principal":
     if not df_f.empty:
