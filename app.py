@@ -53,7 +53,6 @@ def calcul_poisson(mg, mo, fc=1.0):
         "Cornere": round(6.8 + (mg + mo) * 1.15, 1), "Cartonașe": round((3.4 + (1.0 - min(1.0, abs(mg - mo) / 2.5)) * 1.3) * fc, 1),
         "TopScoruri": scoruri[:5]
     }
-
 def xg_rec(rec, gazda):
     baza = 1.55 if gazda else 1.20
     try:
@@ -63,6 +62,7 @@ def xg_rec(rec, gazda):
     except Exception:
         pass
     return round(max(0.5, min(3.2, baza)), 2)
+
 @st.cache_data(ttl=14400)
 def get_fotbal(zile):
     res, baza = [], espn() + "soccer/"
@@ -104,7 +104,6 @@ def get_tenis():
         except Exception:
             pass
     return pd.DataFrame(res)
-
 def top10_f(df):
     if df.empty: return pd.DataFrame()
     piete = [("1 (%)", "Cotă 1", "Victorie Gazde"), ("2 (%)", "Cotă 2", "Victorie Oaspeți"), ("Gazde 1 Rep (%)", "Cotă W1H", "Gazde 1 Repriză"), ("Oaspeți 1 Rep (%)", "Cotă W2H", "Oaspeți 1 Repriză"), ("Peste 1.5 (%)", "Cotă 1.5+", "Peste 1.5 Goluri"), ("Peste 2.5 (%)", "Cotă 2.5+", "Peste 2.5 Goluri"), ("GG (%)", "Cotă GG", "Ambele Marchează")]
