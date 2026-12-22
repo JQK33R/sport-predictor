@@ -75,11 +75,11 @@ def xg_rec(rec, gazda):
         pass
     return round(max(0.5, min(3.2, baza)), 2)
 
-# Am adăugat `data_curenta` în funcție: cum se schimbă ziua, se actualizează singură!
 @st.cache_data(ttl=86400)
 def get_fotbal(zile, data_curenta):
     res, baza = [], espn() + "soccer/"
-    ligi = {"fifa.world": ("Cupa Mondială", 1, 1.05),
+    ligi = {
+        "fifa.world": ("Cupa Mondială", 1, 1.05),
         "uefa.euro": ("Campionatul European (EURO)", 1, 1.05),
         "uefa.nations": ("Liga Națiunilor (Nations League)", 1, 1.00),
         "uefa.champions": ("Champions League", 1, 1.00),
@@ -104,7 +104,8 @@ def get_fotbal(zile, data_curenta):
         "esp.2": ("Spania 2 - La Liga 2", 3, 1.15),
         "ita.2": ("Italia 2 - Serie B", 3, 1.15),
         "fra.2": ("Franța 2 - Ligue 2", 3, 1.05),
-        "ned.2": ("Olanda 2 - Eerste Divisie", 3, 0.90)}
+        "ned.2": ("Olanda 2 - Eerste Divisie", 3, 0.90)
+    }
 
     azi = datetime.now()
     for cod, (nume, nivel, fc) in ligi.items():
@@ -113,7 +114,6 @@ def get_fotbal(zile, data_curenta):
                 r = requests.get(f"{baza}{cod}/scoreboard?dates={(azi + timedelta(days=d)).strftime('%Y%m%d')}", headers=HDR, timeout=5)
                 if r.status_code == 200:
                     for ev in r.json().get("events", []):
-                        # Păstrăm doar meciurile care nu s-au terminat deja ('post')
                         stare = ev.get("status", {}).get("type", {}).get("state", "pre")
                         if stare == "post":
                             continue
@@ -197,17 +197,23 @@ if pag == "🏆 Top 10 Cote":
     c1, c2 = st.columns(2)
     with c1:
         st.subheader("⚽ Top 10 Fotbal (1.25 - 2.00)")
-st.dataframe(tf, use_container_width=True)
-with c2:
-st.subheader("🎾 Top 10 Tenis (1.25 - 2.00)")
-st.dataframe(tt, use_container_width=True)
+        st.dataframe(tf, use_container_width=True)
+    with c2:
+        st.subheader("🎾 Top 10 Tenis (1.25 - 2.00)")
+        st.dataframe(tt, use_container_width=True)
+
 elif pag == "🎟️ Generator Bilete (2 -> 20 meciuri)":
 comb = pd.concat([toate_f.assign(Sport="Fotbal"), toate_t.assign(Sport="Tenis")], ignore_index=True) if (not toate_f.empty or not toate_t.empty) else pd.DataFrame()
 if len(comb) >= 2:
 maraton = comb[comb["Cotă Est."] >= 1.40].head(20)
 if len(maraton) < 20:
 maraton = comb.sort_values("Cotă Est.", ascending=False).head(20)
-variante = [("🟢 Bilet Sigur (2 meciuri)", comb.head(2)), ("🟡 Bilet Echilibrat (5 meciuri)", comb.head(5)), ("🔴 Bilet Mega (10 meciuri)", comb.head(10)), ("🚀 Bilet Maraton 14 Zile (20 meciuri - Cotă 1000+)", maraton)]
+variante = [
+("🟢 Bilet Sigur (2 meciuri)", comb.head(2)),
+("🟡 Bilet Echilibrat (5 meciuri)", comb.head(5)),
+("🔴 Bilet Mega (10 meciuri)", comb.head(10)),
+("🚀 Bilet Maraton 14 Zile (20 meciuri - Cotă 1000+)", maraton)
+]
 for titlu, b in variante:
 if len(b) >= 2:
 st.markdown(f"### {titlu} ({len(b)} meciuri) — Cotă Totală: {round(b['Cotă Est.'].prod(), 2)}")
