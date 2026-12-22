@@ -51,11 +51,8 @@ def calcul_poisson(mg, mo, factor_cartonase=1.0):
     w1h = 1.0 - ((1.0 - pg_r1) * (1.0 - pg_r2))
     w2h = 1.0 - ((1.0 - po_r1) * (1.0 - po_r2))
 
-    # Estimare Cornere (bazata pe intensitatea ofensiva mg + mo)
     total_xg = mg + mo
     cornere_est = round(6.8 + (total_xg * 1.15), 1)
-
-    # Estimare Cartonase (meciurile echilibrate au tensiune mai mare)
     echilibru = 1.0 - min(1.0, abs(mg - mo) / 2.5)
     cartonase_est = round((3.4 + (echilibru * 1.3)) * factor_cartonase, 1)
 
@@ -99,7 +96,6 @@ def estimare_xg_din_record(record_str, este_gazda):
 def get_fotbal(zile):
     res = []
     baza = espn_url() + "soccer/"
-    # cod -> (Nume Liga, Nivel, Factor Cartonase pe liga)
     ligi = {
         "uefa.champions": ("Liga Campionilor", 1, 1.00),
         "eng.1": ("Anglia - Premier League", 1, 0.90),
@@ -149,7 +145,7 @@ def get_fotbal(zile):
     df = pd.DataFrame(res)
     if not df.empty:
         df = df.drop_duplicates(subset=["Data și Ora", "Meci"])
-        df = df.sort_values(["Nivel", "Data și Ora"]).drop(columns=["Nivel"]).reset_index(drop=True)
+        df = df.sort_values(["Nivel", "Data și Ora"]).reset_index(drop=True)
     return df
 
 @st.cache_data(ttl=14400)
@@ -184,53 +180,60 @@ def get_tenis():
             pass
     return pd.DataFrame(res)
 
-st.title("📊 Aplicația Mea de Analiză Sportivă")
-pag = st.sidebar.radio("Meniu:", ["🏠 Panou Principal", "⚽ Analiză Fotbal", "🎾 Analiză Tenis", "📌 Meciuri Salvate", "🧮 Calculator și Cotă Corectă"])
-zile = st.sidebar.slider("Zile în avans (Fotbal):", 1, 14, 14)
+def genereaza_top10_fotbal(df_f):
+    if df_f.empty:
+        return pd.DataFrame()
+    piete = [
+        ("Victorie Gazde (%)", "Victorie Gazde"),
+        ("Victorie Oaspeți (%)", "Victorie Oaspeți"),
+        ("Gazde Câștigă 1 Repriză (%)", "Gazde Câștigă 1 Repriză"),
+        ("Oaspeți Câștigă 1 Repriză (%)", "Oaspeți Câștigă 1 Repriză"),
+        ("Peste 1.5 Goluri (%)", "Peste 1.5 Goluri"),
+        ("Peste 2.5 Goluri (%)", "Peste 2.5 Goluri"),
+        ("Ambele Marchează (%)", "Ambele Marchează")
+    ]
+    selectii = []
+    for _, row in df_f.iterrows():
+        cel_mai_bun = None
+        for col, nume_p in piete:
+            prob = row[col]
+            if prob > 0:
+                cota_est = round(100.0 / prob, 2)
+                if 1.25 <= cota_est <= 2.00:
+                    if cel_mai_bun is None or prob > cel_mai_bun["Șansă (%)"]:
+                        cel_mai_bun = {
+                            "Nivel": row["Nivel"],
+                            "Data și Ora": row["Data și Ora"],
+                            "Campionat": row["Campionat"],
+                            "Meci": row["Meci"],
+                            "Pronostic Recomandat": nume_p,
+                            "Șansă (%)": prob,
+                            "Cotă Estimată": cota_est
+                        }
+        if cel_mai_bun:
+            selectii.append(cel_mai_bun)
+    df_top = pd.DataFrame(selectii)
+    if not df_top.empty:
+        df_top = df_top.sort_values(["Nivel", "Șansă (%)"], ascending=[True, False]).drop(columns=["Nivel"]).head(10).reset_index(drop=True)
+    return df_top
 
-if st.sidebar.button("🔄 Actualizează datele"):
-    st.cache_data.clear()
-    st.rerun()
-
-with st.spinner("Se încarcă meciurile și statisticile..."):
-    df_f = get_fotbal(zile)
-    df_t = get_tenis()
-
-if pag == "🏠 Panou Principal":
-    c1, c2 = st.columns([3, 2])
-    with c1:
-        st.subheader(f"⚽ Fotbal ({len(df_f)} meciuri)")
-        if not df_f.empty:
-            st.dataframe(df_f, use_container_width=True)
-        else:
-            st.info("Nu s-au găsit meciuri în acest interval.")
-    with c2:
-        st.subheader(f"🎾 Tenis ({len(df_t)} meciuri)")
-        if not df_t.empty:
-            st.dataframe(df_t, use_container_width=True)
-        else:
-            st.info("Nu sunt meciuri ATP/WTA active acum.")
-
-elif pag == "⚽ Analiză Fotbal":
-    st.subheader("⚽ Analiză Fotbal Detaliată")
-    if not df_f.empty:
-        cat_disp = sorted(df_f["Categorie Ligă"].unique().tolist())
-        cat_sel = st.multiselect("Alege nivelul ligii:", cat_disp, default=cat_disp)
-        df_filt = df_f[df_f["Categorie Ligă"].isin(cat_sel)]
-        
-        ligi_disp = df_filt["Campionat"].unique().tolist()
-        liga_sel = st.multiselect("Alege campionatul:", ligi_disp, default=ligi_disp)
-        df_filt = df_filt[df_filt["Campionat"].isin(liga_sel)]
-        
-        st.dataframe(df_filt, use_container_width=True)
-        if not df_filt.empty:
-            m = st.selectbox("Salvează un meci în lista ta:", df_filt["Meci"].tolist())
-            if st.button("➕ Salvează meciul"):
-                st.session_state.watchlist.append({"Sport": "Fotbal", "Meci": m, "Salvat la": datetime.now().strftime("%Y-%m-%d")})
-                st.success(f"Meciul {m} a fost salvat!")
-
-elif pag == "🎾 Analiză Tenis":
-    st.subheader("🎾 Analiză Tenis")
-    if not df_t.empty:
-        st.dataframe(df_t, use_container_width=True)
-        m = st.selectbox("Salvează un meci în lista ta:", (df_t["Jucător 1"] + " vs " + df_t["Jucător 2"]).tolist())
+def genereaza_top10_tenis(df_t):
+    if df_t.empty:
+        return pd.DataFrame()
+    selectii = []
+    for _, row in df_t.iterrows():
+        for col, jucator in [("Șanse Jucător 1 (%)", row["Jucător 1"]), ("Șanse Jucător 2 (%)", row["Jucător 2"])]:
+            prob = row[col]
+            if prob > 0:
+                cota_est = round(100.0 / prob, 2)
+                if 1.25 <= cota_est <= 2.00:
+                    selectii.append({
+                        "Data": row["Data"],
+                        "Turneu": row["Turneu"],
+                        "Meci": f"{row['Jucător 1']} vs {row['Jucător 2']}",
+                        "Pronostic Recomandat": f"Câștigă {jucator}",
+                        "Șansă (%)": prob,
+                        "Cotă Estimată": cota_est
+                    })
+    df_top = pd.DataFrame(selectii)
+    if not df_top.empty:
