@@ -3,9 +3,10 @@ import pandas as pd
 import math, requests
 from datetime import datetime, timedelta
 
-st.set_page_config(page_title="Predictor Sportiv", page_icon="📊", layout="wide")
-if "watchlist" not in st.session_state:
-    st.session_state.watchlist = []
+st.set_page_config(page_title="Predictor Sportiv Pro", page_icon="📊", layout="wide")
+
+if "jurnal" not in st.session_state:
+    st.session_state.jurnal = []
 
 HDR = {"User-Agent": "Mozilla/5.0"}
 
@@ -26,15 +27,18 @@ def repriza(mg, mo):
 
 def calcul_poisson(mg, mo, fc=1.0):
     p1 = px = p2 = p15 = p25 = pgg = 0.0
-    for i in range(7):
-        for j in range(7):
+    scoruri = []
+    for i in range(6):
+        for j in range(6):
             p = pmf(i, mg) * pmf(j, mo)
+            scoruri.append((f"{i} - {j}", round(p * 100, 1)))
             if i > j: p1 += p
             elif i == j: px += p
             else: p2 += p
             if i + j > 1.5: p15 += p
             if i + j > 2.5: p25 += p
             if i > 0 and j > 0: pgg += p
+    scoruri.sort(key=lambda x: x[1], reverse=True)
     g1, o1 = repriza(mg * 0.45, mo * 0.45)
     g2, o2 = repriza(mg * 0.55, mo * 0.55)
     w1h = (1.0 - (1.0 - g1) * (1.0 - g2)) * 100
@@ -50,7 +54,8 @@ def calcul_poisson(mg, mo, fc=1.0):
         "Peste 2.5 (%)": round(p25, 1), "Cotă 2.5+": cota_din_prob(p25),
         "GG (%)": round(pgg, 1), "Cotă GG": cota_din_prob(pgg),
         "Cornere": round(6.8 + (mg + mo) * 1.15, 1),
-        "Cartonașe": round((3.4 + (1.0 - min(1.0, abs(mg - mo) / 2.5)) * 1.3) * fc, 1)
+        "Cartonașe": round((3.4 + (1.0 - min(1.0, abs(mg - mo) / 2.5)) * 1.3) * fc, 1),
+        "TopScoruri": scoruri[:5]
     }
 
 def calcul_elo(ea, eb):
@@ -99,9 +104,10 @@ def get_fotbal(zile):
                             g, o = eq[0].get("team", {}).get("displayName", "G"), eq[1].get("team", {}).get("displayName", "O")
                             rg = eq[0].get("records", [{}])[0].get("summary", "0-0-0")
                             ro = eq[1].get("records", [{}])[0].get("summary", "0-0-0")
-                            probs = calcul_poisson(xg_rec(rg, True), xg_rec(ro, False), fc)
+                            xgg, xgo = xg_rec(rg, True), xg_rec(ro, False)
+                            probs = calcul_poisson(xgg, xgo, fc)
                             cat = "1. Ligi Top" if nivel == 1 else ("2. Ligi Medii" if nivel == 2 else "3. Ligi Inferioare")
-                            res.append({"Nivel": nivel, "Categorie": cat, "Data": ev.get("date", "")[:16].replace("T", " "), "Campionat": nume, "Meci": f"{g} vs {o}", **probs})
+                            res.append({"Nivel": nivel, "Categorie": cat, "Data": ev.get("date", "")[:16].replace("T", " "), "Campionat": nume, "Meci": f"{g} vs {o}", "xG_G": xgg, "xG_O": xgo, **probs})
             except Exception:
                 pass
     df = pd.DataFrame(res)
@@ -153,60 +159,84 @@ def top10_t(df):
     out = pd.DataFrame(sel)
     return out.drop_duplicates(subset=["Meci"]).sort_values("Șansă (%)", ascending=False).head(10).reset_index(drop=True) if not out.empty else out
 
-st.title("📊 Aplicația Mea de Analiză Sportivă")
-pag = st.sidebar.radio("Meniu:", ["🏆 Top 10 Cote (1.25 - 2.00)", "🏠 Panou Principal", "⚽ Analiză Fotbal", "🎾 Analiză Tenis", "📌 Meciuri Salvate", "🧮 Calculator Cotă"])
+st.title("📊 Predictor Sportiv Pro – Fotbal & Tenis")
+pag = st.sidebar.radio("Meniu:", ["🏆 Top 10 Cote (1.25 - 2.00)", "🎟️ Generator Bilete Automate", "🎯 Scoruri Exacte & Detalii", "🏠 Panou Principal", "📌 Jurnal & Istoric ROI"])
 zile = st.sidebar.slider("Zile în avans:", 1, 14, 14)
 if st.sidebar.button("🔄 Actualizează datele"):
     st.cache_data.clear()
     st.rerun()
 
 df_f, df_t = get_fotbal(zile), get_tenis()
+tf, tt = top10_f(df_f), top10_t(df_t)
 
 if pag == "🏆 Top 10 Cote (1.25 - 2.00)":
     c1, c2 = st.columns(2)
     with c1:
-        st.subheader("⚽ Top 10 Fotbal (1.25 - 2.00)")
-        tf = top10_f(df_f)
+        st.subheader("⚽ Top 10 Fotbal (Ligi Bune -> Inferioare)")
         st.dataframe(tf, use_container_width=True) if not tf.empty else st.info("Fără selecții.")
     with c2:
-        st.subheader("🎾 Top 10 Tenis (1.25 - 2.00)")
-        tt = top10_t(df_t)
+        st.subheader("🎾 Top 10 Tenis (ATP & WTA)")
         st.dataframe(tt, use_container_width=True) if not tt.empty else st.info("Fără selecții.")
+
+elif pag == "🎟️ Generator Bilete Automate":
+    st.subheader("🎟️ Bilete Generate Automat din Selecțiile de Top")
+    combinat = pd.concat([tf.assign(Sport="Fotbal"), tt.assign(Sport="Tenis")], ignore_index=True) if (not tf.empty or not tt.empty) else pd.DataFrame()
+    if len(combinat) >= 2:
+        for titlu, nr in [("🟢 Biletul Sigur (2 selecții)", 2), ("🟡 Biletul Echilibrat (4 selecții)", 4), ("🔴 Biletul Mega Cotă (6 selecții)", 6)]:
+            if len(combinat) >= nr:
+                bilet = combinat.head(nr)
+                cota_tot = round(bilet["Cotă Est."].prod(), 2)
+                st.markdown(f"### {titlu} — **Cotă Totală: {cota_tot}**")
+                st.table(bilet[["Sport", "Data", "Meci", "Pronostic", "Șansă (%)", "Cotă Est."]])
+                if st.button(f"💾 Salvează {titlu} în Jurnal", key=titlu):
+                    for _, row in bilet.iterrows():
+st.session_state.jurnal.append({"Data": row["Data"], "Sport": row["Sport"], "Meci": row["Meci"], "Pronostic": row["Pronostic"], "Cotă": row["Cotă Est."], "Status": "⏳ În așteptare"})
+st.success("Bilet salvat în Jurnal!")
+else:
+st.info("Nu sunt suficiente meciuri active pentru a genera bilete.")
+elif pag == "🎯 Scoruri Exacte & Detalii":
+st.subheader("🎯 Analiză Meci & Top 5 Scoruri Exacte Probabile")
+if not df_f.empty:
+meci_sel = st.selectbox("Alege un meci de fotbal:", df_f["Meci"].tolist())
+row = df_f[df_f["Meci"] == meci_sel].iloc[0]
+c1, c2 = st.columns(2)
+with c1:
+st.markdown(f"Campionat: {row['Campionat']} | Data: {row['Data']}")
+st.markdown(f"Goluri așteptate (xG): Gazde {row['xG_G']} vs Oaspeți {row['xG_O']}")
+st.write(f"• 1 / X / 2: {row['1 (%)']}% (Cotă {row['Cotă 1']}) | {row['X (%)']}% (Cotă {row['Cotă X']}) | {row['2 (%)']}% (Cotă {row['Cotă 2']})")
+st.write(f"• Câștigă 1 Repriză: Gazde {row['Gazde 1 Rep (%)']}% (Cotă {row['Cotă W1H']}) | Oaspeți {row['Oaspeți 1 Rep (%)']}% (Cotă {row['Cotă W2H']})")
+st.write(f"• Goluri: Peste 1.5 {row['Peste 1.5 (%)']}% (Cotă {row['Cotă 1.5+']}) | Peste 2.5 {row['Peste 2.5 (%)']}% (Cotă {row['Cotă 2.5+']}) | GG {row['GG (%)']}% (Cotă {row['Cotă GG']})")
+st.write(f"• Cornere Estimate: {row['Cornere']} | Cartonașe Estimate: {row['Cartonașe']}")
+with c2:
+st.markdown("### 🔢 Top 5 Scoruri Exacte Probabile")
+df_scor = pd.DataFrame(row["TopScoruri"], columns=["Scor Exact", "Probabilitate (%)"])
+df_scor["Cotă Estimată"] = df_scor["Probabilitate (%)"].apply(cota_din_prob)
+st.table(df_scor)
 elif pag == "🏠 Panou Principal":
-    c1, c2 = st.columns([3, 2])
-    with c1:
-        st.subheader(f"⚽ Fotbal ({len(df_f)} meciuri)")
-        st.dataframe(df_f.drop(columns=["Nivel"]), use_container_width=True) if not df_f.empty else st.info("Fără meciuri.")
-    with c2:
-        st.subheader(f"🎾 Tenis ({len(df_t)} meciuri)")
-        st.dataframe(df_t, use_container_width=True) if not df_t.empty else st.info("Fără meciuri active.")
-elif pag == "⚽ Analiză Fotbal":
-    if not df_f.empty:
-        df_a = df_f.drop(columns=["Nivel"])
-        sel_c = st.multiselect("Nivel ligă:", sorted(df_a["Categorie"].unique()), default=sorted(df_a["Categorie"].unique()))
-        df_filt = df_a[df_a["Categorie"].isin(sel_c)]
-        st.dataframe(df_filt, use_container_width=True)
-        if not df_filt.empty:
-            m = st.selectbox("Salvează meci:", df_filt["Meci"].tolist())
-            if st.button("➕ Salvează"):
-                st.session_state.watchlist.append({"Sport": "Fotbal", "Meci": m, "Data": datetime.now().strftime("%Y-%m-%d")})
-                st.success("Salvat!")
-elif pag == "🎾 Analiză Tenis":
-    if not df_t.empty:
+cols_ascunse = ["Nivel", "xG_G", "xG_O", "TopScoruri"]
+st.subheader(f"⚽ Fotbal ({len(df_f)} meciuri – toate cotele și piețele)")
+if not df_f.empty:
+st.dataframe(df_f.drop(columns=cols_ascunse), use_container_width=True)
+st.subheader(f"🎾 Tenis ({len(df_t)} meciuri)")
+if not df_t.empty:
 st.dataframe(df_t, use_container_width=True)
-m = st.selectbox("Salvează meci:", (df_t["Jucător 1"] + " vs " + df_t["Jucător 2"]).tolist())
-if st.button("➕ Salvează Tenis"):
-st.session_state.watchlist.append({"Sport": "Tenis", "Meci": m, "Data": datetime.now().strftime("%Y-%m-%d")})
-st.success("Salvat!")
-elif pag == "📌 Meciuri Salvate":
-st.table(pd.DataFrame(st.session_state.watchlist)) if st.session_state.watchlist else st.info("Lista este goală.")
-elif pag == "🧮 Calculator Cotă":
-c1, c2, c3 = st.columns(3)
-g = c1.number_input("Goluri Gazde:", 0.1, 5.0, 1.8)
-o = c2.number_input("Goluri Oaspeți:", 0.1, 5.0, 1.2)
-piata = c3.selectbox("Pronostic:", ["1 (%)", "2 (%)", "Gazde 1 Rep (%)", "Oaspeți 1 Rep (%)", "Peste 1.5 (%)", "Peste 2.5 (%)", "GG (%)"])
-cota = st.number_input("Cota casei:", 1.01, 20.0, 1.45)
-rez = calcul_poisson(g, o)
-st.json(rez)
-val = round(((rez[piata] / 100.0) * cota - 1.0) * 100.0, 1)
-st.success(f"✅ COTĂ AVANTAJOASĂ: +{val}%") if val > 0 else st.warning(f"❌ Cotă prea mică ({val}%).")
+elif pag == "📌 Jurnal & Istoric ROI":
+st.subheader("📌 Jurnalul Tău de Predicții & Rata de Succes")
+c_up, c_dl = st.columns(2)
+fisier_up = c_up.file_uploader("📂 Încarcă un jurnal salvat anterior (CSV):", type=["csv"])
+if fisier_up is not None:
+st.session_state.jurnal = pd.read_csv(fisier_up).to_dict("records")
+st.success("Jurnal încărcat!")
+if st.session_state.jurnal:
+df_j = pd.DataFrame(st.session_state.jurnal)
+df_editat = st.data_editor(df_j, column_config={"Status": st.column_config.SelectboxColumn("Status", options=["⏳ În așteptare", "✅ Câștigat", "❌ Pierdut"])}, use_container_width=True)
+st.session_state.jurnal = df_editat.to_dict("records")
+total_j = len(df_editat[df_editat["Status"] != "⏳ În așteptare"])
+castigate = len(df_editat[df_editat["Status"] == "✅ Câștigat"])
+if total_j > 0:
+rata = round((castigate / total_j) * 100, 1)
+profit = round(df_editat[df_editat["Status"] == "✅ Câștigat"]["Cotă"].sum() - total_j, 2)
+st.metric("Rată de Succes", f"{rata}% ({castigate}/{total_j})", f"Profit net (1 unitate/pariu): {profit} u.")
+c_dl.download_button("💾 Descarcă Jurnalul (Backup CSV)", df_editat.to_csv(index=False).encode("utf-8"), "jurnal_pariuri.csv", "text/csv")
+else:
+st.info("Salvează un bilet din secțiunea '🎟️ Generator Bilete Automate' sau încarcă un fișier CSV.")
