@@ -34,10 +34,14 @@ def calcul_elo_tenis(elo_a, elo_b):
     echilibru = 1 - abs(prob_a - prob_b)
     return round(prob_a * 100, 1), round(prob_b * 100, 1), round(19.5 + (echilibru * 5.5), 1)
 
+def get_espn_host():
+    p = chr(46)
+    return f"https://site{p}api{p}espn{p}com/apis/site/v2/sports/"
+
 @st.cache_data(ttl=14400)
 def incarca_meciuri_fotbal(zile_in_avans):
     meciuri_gasite = []
-    espn_f = "https://site.api." + "https://espn.com"
+    baza = get_espn_host() + "soccer/"
     ligi = {
         "eng.1": "Premier League", "eng.2": "Championship", "esp.1": "La Liga",
         "ita.1": "Serie A", "ger.1": "Bundesliga", "fra.1": "Ligue 1",
@@ -45,21 +49,17 @@ def incarca_meciuri_fotbal(zile_in_avans):
         "ned.1": "Eredivisie", "por.1": "Primeira Liga", "tur.1": "Super Lig"
     }
     azi = datetime.now()
-    data_start = azi.strftime("%Y%m%d")
-    data_stop = (azi + timedelta(days=zile_in_avans)).strftime("%Y%m%d")
-    interval = f"{data_start}-{data_stop}"
+    interval = f"{azi.strftime('%Y%m%d')}-{(azi + timedelta(days=zile_in_avans)).strftime('%Y%m%d')}"
 
     for cod, nume_liga in ligi.items():
         try:
-            url = f"{espn_f}{cod}/scoreboard?dates={interval}"
-            r = requests.get(url, timeout=8)
+            r = requests.get(f"{baza}{cod}/scoreboard?dates={interval}", timeout=8)
             for event in r.json().get("events", []):
                 comps = event.get("competitions", [{}])[0]
                 echipe = comps.get("competitors", [])
                 if len(echipe) == 2:
                     gazde = echipe[0].get("team", {}).get("displayName", "Gazde")
                     oaspeti = echipe[1].get("team", {}).get("displayName", "Oaspeți")
-                    # Estimare dinamică din recordul echipei dacă există
                     rec_g = echipe[0].get("records", [{}])[0].get("summary", "0-0-0")
                     rec_o = echipe[1].get("records", [{}])[0].get("summary", "0-0-0")
                     xg_g = 1.65 + (0.15 if rec_g[:1] > rec_o[:1] else -0.1)
@@ -81,8 +81,8 @@ def incarca_meciuri_fotbal(zile_in_avans):
 @st.cache_data(ttl=14400)
 def incarca_meciuri_tenis():
     meciuri_tenis = []
-    espn_t = "https://site.api." + "https://espn.com"
-    for circuit, url_base in [("ATP", espn_t + "atp/scoreboard"), ("WTA", espn_t + "wta/scoreboard")]:
+    baza = get_espn_host() + "tennis/"
+    for circuit, url_base in [("ATP", baza + "atp/scoreboard"), ("WTA", baza + "wta/scoreboard")]:
         try:
             r = requests.get(url_base, timeout=8)
             for event in r.json().get("events", []):
